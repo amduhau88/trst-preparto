@@ -488,9 +488,12 @@ check('el codigo 8 entra con las dos crias muertas', g.ok === true, JSON.stringi
   check('cada cria conserva su sexo (Macho, Hembra)', f8[0][COL.sexo_cria] === 'Macho' && f8[1][COL.sexo_cria] === 'Hembra',
         JSON.stringify(f8.map((x) => x[COL.sexo_cria])));
   check('el calostro de la madre se conserva en las dos filas',
-        f8.every((x) => x[COL.calidad_sin_mejorar] === '26' && x[COL.mejorado] === 'No' && x[COL.lts_madre] === 5 &&
-                        x[COL.calostro_mejorado] === 'No'),
+        f8.every((x) => x[COL.calidad_sin_mejorar] === '26' && x[COL.mejorado] === 'No' && x[COL.lts_madre] === 5),
         JSON.stringify(f8.map((x) => [x[COL.calidad_sin_mejorar], x[COL.lts_madre]])));
+  // N es lo que TOMO la cria (r11): una muerta no tomo nada.
+  check('Calostro Mejorado (N) en --- en las dos crias muertas',
+        f8.every((x) => x[COL.calostro_mejorado] === '---'),
+        JSON.stringify(f8.map((x) => x[COL.calostro_mejorado])));
   check('el ternero (ID, raza, peso, caravana, calostro de la cria) va en ---',
         f8.every((x) => x[COL.id_ternero] === '---' && x[COL.raza] === '---' && x[COL.peso] === '---' &&
                         x[COL.caravana_senasa] === '---' && x[COL.origen_calostro] === '---' &&
@@ -511,8 +514,9 @@ sandbox.reconstruirDC_(libro);
 {
   const dc = libro._hojas['Datos Carga DC'].filas.slice(1);
   const fila = dc.find((x) => x[sandbox.DC.clave] === 'u-8-muertas|1/2');
-  check('la vista DC muestra Calostro Mejorado (copia de la planilla)',
-        fila && fila[sandbox.DC.calostro_mejorado] === 'No' && sandbox.DC_ENCABEZADOS[sandbox.DC.calostro_mejorado] === 'Calostro Mejorado',
+  check('la vista DC deja vacio el Calostro Mejorado de una cria muerta (no tomo nada)',
+        fila && fila[sandbox.DC.calostro_mejorado] === '' &&
+        sandbox.DC_ENCABEZADOS[sandbox.DC.calostro_mejorado] === 'Calostro Mejorado (ternero)',
         JSON.stringify(fila && fila[sandbox.DC.calostro_mejorado]));
   check('la vista DC muestra el calostro de la madre del 8 con crias muertas',
         fila && fila[sandbox.DC.calostro_madre] === '30', JSON.stringify(fila));
@@ -1866,15 +1870,15 @@ console.log('\n31. Aborto en Preparto y Calostro Mejorado (r10)');
   r = post(partoBase({ uuid: 'u-cal-1', calostro: { calidad_sin_mejorar: '26', mejorado: 'Si', calidad_mejorado: '30' } }));
   check('calostro mejorado entra', r.ok === true, JSON.stringify(r));
   f = filasDe('u-cal-1');
-  check('N es copia de K (Si)', f[0][COL.mejorado] === 'Si' && f[0][COL.calostro_mejorado] === 'Si',
+  check('propia madre: N es su K (Si)', f[0][COL.mejorado] === 'Si' && f[0][COL.calostro_mejorado] === 'Si',
         JSON.stringify([f[0][COL.mejorado], f[0][COL.calostro_mejorado]]));
   r = post(partoBase({ uuid: 'u-cal-2', calostro: { calidad_sin_mejorar: '26', mejorado: 'No', calidad_mejorado: '---' } }));
   f = filasDe('u-cal-2');
-  check('N es copia de K (No)', f[0][COL.calostro_mejorado] === 'No', f[0][COL.calostro_mejorado]);
+  check('propia madre: N es su K (No)', f[0][COL.calostro_mejorado] === 'No', f[0][COL.calostro_mejorado]);
 
   r = post({ id_token: 'admin', accion: 'editar', uuid: 'u-cal-2', operario: 'Julio',
              calostro: { calidad_sin_mejorar: '26', mejorado: 'Si', calidad_mejorado: '31' } });
-  check('admin cambia Mejorado y N lo sigue', r.ok === true && filasDe('u-cal-2')[0][COL.calostro_mejorado] === 'Si',
+  check('admin cambia Mejorado y la N de su propio ternero lo sigue', r.ok === true && filasDe('u-cal-2')[0][COL.calostro_mejorado] === 'Si',
         JSON.stringify(r));
 
   r = post({ id_token: 'admin', accion: 'editar', uuid: 'u-cal-2', operario: 'Julio', fecha_parto: '2099-01-01' });
@@ -1921,6 +1925,112 @@ console.log('\n32. Destino: el operario lo carga, 19 - Rechazos solo con aborto'
 
   r = post(partoBase({ uuid: 'u-con-destino-2', tambo: '19 - Rechazos' }));
   check('19 - Rechazos sin aborto se rechaza', r.ok === false && /Aborto/.test((r.detalles || []).join()), JSON.stringify(r));
+}
+
+console.log('\n33. Calostro Mejorado (N) = lo que TOMO el ternero (r11)');
+{
+  libro = nuevoLibro();
+  const filasDe = (u) => formato().filter((f) => f[COL.uuid] === u);
+  const nDe = (u, i) => (filasDe(u)[i || 0] || [])[COL.calostro_mejorado];
+  const dcDe = (clave) => {
+    const fila = libro._hojas['Datos Carga DC'].filas.find((x) => x[sandbox.DC.clave] === clave);
+    return fila ? fila[sandbox.DC.calostro_mejorado] : undefined;
+  };
+  const mejorado = { calidad_sin_mejorar: '24', mejorado: 'Si', calidad_mejorado: '30' };
+  const sinMejorar = { calidad_sin_mejorar: '26', mejorado: 'No', calidad_mejorado: '---' };
+  // Un parto cuyo ternero tomo calostro de la vaca `donante`.
+  const tomoDe = (uuid, vaca, donante, fecha, madre) => partoBase({
+    uuid, id_vaca: vaca, fecha_parto: fecha, calostro: madre || sinMejorar,
+    terneros: [{ id_ternero: 'T' + vaca, raza: 'Holando', peso: 40, vive: true,
+                 calostro: { origen: 'Otra vaca', id_vaca_origen: donante, calidad_ternero: '30', lts_ternero: '4' } }]
+  });
+  let r;
+
+  // Donantes: 7001 pario con calostro mejorado, 7002 sin mejorar.
+  r = post(partoBase({ uuid: 'u-don-si', id_vaca: '7001', fecha_parto: '2026-08-10', calostro: mejorado }));
+  check('donante con calostro mejorado entra', r.ok === true, JSON.stringify(r));
+  post(partoBase({ uuid: 'u-don-no', id_vaca: '7002', fecha_parto: '2026-08-10', calostro: sinMejorar }));
+
+  // La madre NO mejoro su calostro, pero el ternero tomo de una donante que si.
+  r = post(tomoDe('u-t-si', '8001', '7001', '2026-08-11', sinMejorar));
+  check('otra vaca: el alta entra', r.ok === true, JSON.stringify(r));
+  check('otra vaca mejorada: N = Si aunque la madre tenga No',
+        filasDe('u-t-si')[0][COL.mejorado] === 'No' && nDe('u-t-si') === 'Si', JSON.stringify(nDe('u-t-si')));
+  check('y la vista DC (O) dice Si', dcDe('u-t-si|1/1') === 'Si', JSON.stringify(dcDe('u-t-si|1/1')));
+
+  // Al reves: la madre mejoro el suyo, pero el ternero tomo de una donante que no.
+  post(tomoDe('u-t-no', '8002', '7002', '2026-08-11', mejorado));
+  check('otra vaca sin mejorar: N = No aunque la madre tenga Si',
+        filasDe('u-t-no')[0][COL.mejorado] === 'Si' && nDe('u-t-no') === 'No', JSON.stringify(nDe('u-t-no')));
+
+  // Donante que no esta en la planilla (pario antes de la app, o freezer): vacio.
+  post(tomoDe('u-t-nada', '8003', '9999', '2026-08-11'));
+  check('donante que no esta en la planilla: N vacia', nDe('u-t-nada') === '', JSON.stringify(nDe('u-t-nada')));
+  check('y la vista DC (O) vacia', dcDe('u-t-nada|1/1') === '', JSON.stringify(dcDe('u-t-nada|1/1')));
+
+  // Un dia de tolerancia: nace a las 23:30, toma de una que pario a la madrugada.
+  post(partoBase({ uuid: 'u-don-tarde', id_vaca: '7003', fecha_parto: '2026-08-12', calostro: mejorado }));
+  post(tomoDe('u-t-1dia', '8004', '7003', '2026-08-11'));
+  check('donante que pario un dia despues: cuenta', nDe('u-t-1dia') === 'Si', JSON.stringify(nDe('u-t-1dia')));
+  post(tomoDe('u-t-2dias', '8005', '7003', '2026-08-10'));
+  check('donante que pario dos dias despues: no cuenta (vacio)', nDe('u-t-2dias') === '', JSON.stringify(nDe('u-t-2dias')));
+
+  // Donante con dos partos: vale el ultimo hasta el nacimiento del ternero.
+  post(partoBase({ uuid: 'u-don2-a', id_vaca: '7004', fecha_parto: '2026-03-01', calostro: sinMejorar }));
+  post(partoBase({ uuid: 'u-don2-b', id_vaca: '7004', fecha_parto: '2026-08-05', calostro: mejorado }));
+  post(tomoDe('u-t-ult', '8006', '7004', '2026-08-11'));
+  post(tomoDe('u-t-viejo', '8007', '7004', '2026-04-01'));
+  check('donante con dos partos: toma el ultimo (Si)', nDe('u-t-ult') === 'Si', JSON.stringify(nDe('u-t-ult')));
+  check('un ternero anterior al 2o parto toma el 1o (No)', nDe('u-t-viejo') === 'No', JSON.stringify(nDe('u-t-viejo')));
+
+  // La donante se carga DESPUES que el ternero (otra tablet sin señal): el ternero se completa.
+  post(tomoDe('u-t-antes', '8008', '7005', '2026-08-11'));
+  check('antes de que llegue la donante: vacio', nDe('u-t-antes') === '', JSON.stringify(nDe('u-t-antes')));
+  post(partoBase({ uuid: 'u-don-despues', id_vaca: '7005', fecha_parto: '2026-08-11', calostro: mejorado }));
+  check('cuando llega la donante, el ternero pasa a Si', nDe('u-t-antes') === 'Si', JSON.stringify(nDe('u-t-antes')));
+
+  // Un admin corrige el Mejorado de la donante: cambia la N del ternero de OTRO parto.
+  r = post({ id_token: 'admin', accion: 'editar', uuid: 'u-don-no', operario: 'Julio',
+             calostro: { calidad_sin_mejorar: '26', mejorado: 'Si', calidad_mejorado: '31' } });
+  check('admin corrige el Mejorado de la donante', r.ok === true, JSON.stringify(r));
+  check('y la N del ternero que tomo de ella pasa a Si', nDe('u-t-no') === 'Si', JSON.stringify(nDe('u-t-no')));
+
+  // Corregir el origen del ternero (de otra vaca a la propia madre) tambien la recalcula.
+  r = post({ id_token: 'admin', accion: 'editar', uuid: 'u-t-si', operario: 'Julio',
+             terneros: [{ calostro: { origen: 'Propia madre' } }] });
+  check('corregir el origen a la propia madre entra', r.ok === true, JSON.stringify(r));
+  check('y N pasa a ser la K de la madre (No)', nDe('u-t-si') === 'No', JSON.stringify(nDe('u-t-si')));
+
+  // Mellizos: cada cria lleva lo suyo.
+  post(partoBase({
+    uuid: 'u-mell', id_vaca: '8009', fecha_parto: '2026-08-11', sexo: '2 Hembras Gemelas Vivas', calostro: sinMejorar,
+    terneros: [{ id_ternero: '9201', raza: 'Holando', peso: 32, vive: true, calostro: calostroOk },
+               { id_ternero: '9202', raza: 'Holando', peso: 30, vive: true,
+                 calostro: { origen: 'Otra vaca', id_vaca_origen: '7001', calidad_ternero: '30', lts_ternero: '3' } }]
+  }));
+  check('mellizos: la que tomo de la madre No, la que tomo de 7001 Si',
+        nDe('u-mell', 0) === 'No' && nDe('u-mell', 1) === 'Si', JSON.stringify([nDe('u-mell', 0), nDe('u-mell', 1)]));
+
+  // Una fila anulada no se toca, aunque su valor ya no sea el de la regla.
+  const hoja = libro._hojas[libro._hoja];
+  const iAnul = hoja.filas.findIndex((x) => x[COL.uuid] === 'u-t-nada');
+  hoja.filas[iAnul][COL.anulada] = 'Si';
+  hoja.filas[iAnul][COL.calostro_mejorado] = 'valor viejo';
+  sandbox.reconstruirDC_(libro);
+  check('fila anulada: N se conserva', hoja.filas[iAnul][COL.calostro_mejorado] === 'valor viejo',
+        JSON.stringify(hoja.filas[iAnul][COL.calostro_mejorado]));
+  check('fila anulada: no esta en la vista', dcDe('u-t-nada|1/1') === undefined);
+
+  // Una cria muerta de un mellizo con otra viva: '---' en N, vacio en la vista.
+  post(partoBase({
+    uuid: 'u-mell-muerta', id_vaca: '8010', fecha_parto: '2026-08-11', sexo: '2 Hembras Gemelas Vivas', calostro: mejorado,
+    terneros: [{ id_ternero: '9301', raza: 'Holando', peso: 32, vive: true, calostro: calostroOk },
+               { vive: false }]
+  }));
+  check('cria muerta de un mellizo: N en ---, la viva con la K de la madre (Si)',
+        nDe('u-mell-muerta', 0) === 'Si' && nDe('u-mell-muerta', 1) === '---',
+        JSON.stringify([nDe('u-mell-muerta', 0), nDe('u-mell-muerta', 1)]));
+  check('y en la vista DC la muerta va vacia', dcDe('u-mell-muerta|2/2') === '', JSON.stringify(dcDe('u-mell-muerta|2/2')));
 }
 
 console.log('\n' + (fallos ? `${fallos} PRUEBAS FALLARON` : 'todas las pruebas pasaron'));

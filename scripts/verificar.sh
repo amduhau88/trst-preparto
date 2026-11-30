@@ -110,7 +110,7 @@ JSON
 
 # Version que espera este script. Tiene que coincidir con VERSION en Codigo.gs:
 # si no, lo que esta publicado no es el codigo de este repo.
-VERSION_ESPERADA='r10-aborto-gemelos-muertos-2026-10-12'
+VERSION_ESPERADA='r11-calostro-ternero-2026-11-30'
 
 echo
 echo "1. Conectividad"

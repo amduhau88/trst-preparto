@@ -7,7 +7,8 @@
 
 Baja Registros y Datos Carga DC con gws (UNFORMATTED_VALUE), los carga en el
 sandbox de apps-script/test_local.js y corre reconstruirDC_ en memoria. Dice si
-el rodeo o el tilde de Registros cambiarian y como quedaria la vista.
+el rodeo o el tilde de Registros cambiarian, cuantas celdas de Calostro Mejorado
+(N, recalculada desde r11) cambiarian, y como quedaria la vista.
 
 No escribe nada en Google. Correrlo ANTES de publicar un cambio de layout de la
 vista: el 13/10/2026 mostro que publicar f83c799 pisaba 428 rodeos.
@@ -30,6 +31,12 @@ CORTE = '/* ---------- helpers de prueba ---------- */'
 ENSAYO_JS = r"""
 /* ---------- ensayo contra una COPIA de la planilla real ---------- */
 const vivo = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
+/* UNFORMATTED_VALUE trae las fechas como numero de serie de Sheets. La planilla
+   real tiene Date: sin convertir, todo lo que depende del dia (la donante del
+   calostro, r11) se ensayaria sin fecha. */
+vivo.registros.slice(1).forEach((f) => {
+  if (typeof f[COL.fecha] === 'number') f[COL.fecha] = new Date(1899, 11, 30 + Math.floor(f[COL.fecha]));
+});
 const hojas = { 'Registros': crearHoja('Registros', vivo.registros.map((f) => f.slice())),
                 'Datos Carga DC': crearHoja('Datos Carga DC', vivo.dc.map((f) => f.slice())) };
 libro = { getName: () => 'TRST — Partos', getSpreadsheetTimeZone: () => TZ,
@@ -41,6 +48,7 @@ const clave = (f) => String(f[COL.uuid]) + '|' + String(f[COL.cria]);
 const vacio = (v) => (v === undefined || v === null ? '' : String(v));
 const antes = {};
 vivo.registros.slice(1).forEach((f) => { antes[clave(f)] = [vacio(f[COL.rodeo]), f[COL.cargado_dc] === true]; });
+const nAntes = vivo.registros.slice(1).map((f) => vacio(f[COL.calostro_mejorado]));
 
 console.log('version del codigo   :', sandbox.VERSION);
 console.log('esquema de Registros :', sandbox.esquemaOk_(libro) ? 'ok' : 'NO COINCIDE (reconstruirDC_ no hace nada)');
@@ -59,6 +67,17 @@ hojas['Registros'].filas.slice(1).forEach((f) => {
 });
 console.log(`Registros            : ${Object.keys(antes).length} filas | rodeos que cambiarian ${rodeos} | tildes que cambiarian ${tildes}`);
 ej.slice(0, 10).forEach((e) => console.log('                       ', e));
+/* Calostro Mejorado (N) lo recalcula la reconstruccion desde r11. Sus cambios
+   son por diseño (una donante que llego despues, un Mejorado corregido) y no
+   cuentan como daño: se informan para ver el tamaño antes de publicar. */
+const pasos = {};
+hojas['Registros'].filas.slice(1).forEach((f, i) => {
+  const a = nAntes[i], d = vacio(f[COL.calostro_mejorado]);
+  if (a !== d) { const k = `"${a}" -> "${d}"`; pasos[k] = (pasos[k] || 0) + 1; }
+});
+const nCambios = Object.values(pasos).reduce((x, y) => x + y, 0);
+console.log(`Calostro Mejorado (N): ${nCambios} celdas cambiarian` +
+            (nCambios ? ' | ' + Object.entries(pasos).map(([k, v]) => `${k}: ${v}`).join(' | ') : ''));
 /* Unos pocos cambios son normales: ediciones de la vista que el onEdit no bajo
    (se pierde alguno al tildar rapido) y que la reconstruccion recupera, por
    diseño. Lo que delata un layout leido corrido es el rodeo TRUE/FALSE o un
@@ -75,6 +94,11 @@ console.log('DC encabezado        :', JSON.stringify(dc[0]) === JSON.stringify(s
 console.log(`DC                   : ${cuerpo.length} filas | con la forma del layout ${cuerpo.filter(sana).length}` +
             ` | tildadas ${cuerpo.filter((f) => f[DC.cargado] === true).length}` +
             ` | rodeo booleano ${cuerpo.filter((f) => typeof f[DC.rodeo] === 'boolean').length}`);
+{
+  const o = {};
+  cuerpo.forEach((f) => { const v = vacio(f[DC.calostro_mejorado]); o[v] = (o[v] || 0) + 1; });
+  console.log('DC Calostro Mejorado :', Object.entries(o).map(([k, v]) => `"${k}": ${v}`).join(' | '));
+}
 if (!danio && (rodeos || tildes)) console.log('(cambios chicos: ediciones de la vista que onEdit no bajo; la reconstruccion las recupera)');
 process.exit(danio ? 1 : 0);
 """

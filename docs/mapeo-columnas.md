@@ -34,17 +34,17 @@ dos filas de un mellizo.
 | K | Mejorado | Si · No | `Maestro!K` |
 | L | Calidad de Calostro Mejorado | `---`, o 26 a 35 (solo con K = Si) | `Maestro!L` |
 | M | Lts Calostro Madre Produjo | 0 a 20 | `Maestro!N` |
-| N | Calostro Mejorado | Copia de K (Si · No). `---` en cría muerta. **No se carga en la tablet**: lo calcula el backend (r10) | — |
 
 **`0` en J significa "no se midió / no hubo calostro"**, no un valor bajo. Con 0 no
 se admite `Mejorado = Si`: no hay nada que mejorar.
 
-### Calostro suministrado al ternero — **de la cría** (O–R)
+### Calostro suministrado al ternero — **de la cría** (N–R)
 
 En un parto doble las dos filas pueden tener origen, calidad y litros distintos.
 
 | Col | Encabezado | Valores | Origen |
 |---|---|---|---|
+| N | Calostro Mejorado | Si lo que **tomó el ternero** estaba mejorado (`Si` · `No`), vacío si no se sabe, `---` en cría muerta. **No se carga en la tablet ni a mano**: lo recalcula el backend en cada reconstrucción de la vista (r11, ver abajo) | — |
 | O | Origen Calostro | `Propia madre` · `Otra vaca` | fijo en el código |
 | P | ID Vaca Origen Calostro | Con `Propia madre` lo escribe la app (es la vaca que parió); con `Otra vaca`, el operario | libre |
 | Q | Calidad Calostro Ternero | Los Brix de lo que **efectivamente tomó** | `Maestro!J` |
@@ -99,6 +99,21 @@ Layout **r7** (desde el 14/09/2026): la columna T se insertó con `migrarR7()`; 
 en `Registros_backup_r6`. En `Datos Carga DC` la caravana SENASA va en la columna **I**, a la derecha
 de ID Ternero, y corren un lugar las que le siguen (Rodeo pasa a P, Cargado a DC a Q).
 
+**Calostro Mejorado (N) desde r11 (30/11/2026)**: deja de ser copia de K y pasa a decir si lo que
+**tomó el ternero** estaba mejorado. Lo calcula `mejoradoTernero_` en cada `reconstruirDC_`:
+
+| Caso | N |
+|---|---|
+| Cría viva, `Propia madre` | K de su propio parto |
+| Cría viva, `Otra vaca` | K del último parto de la donante (P) con calostro medido, hasta **un día después** del nacimiento del ternero (nace 23:30, toma de una que parió 0:30) |
+| `Otra vaca` y la donante no está en la planilla (parió antes de la app, freezer) o parió más tarde | vacío |
+| Cría muerta, aborto, código 8 con las dos muertas | `---` |
+| Fila anulada | no se toca |
+
+Como se recalcula entera, una donante que se carga después que el ternero, o un Mejorado
+corregido por un admin, llega sola a todos los terneros que tomaron de ella. La columna O de
+`Datos Carga DC` («Calostro Mejorado (ternero)») es este mismo valor, vacía en cría muerta.
+
 Layout **r10** (desde el 09/10/2026): la columna **N (Calostro Mejorado)** se insertó con
 `migrarCalostroMejoradoR10(true)`; el respaldo previo quedó en `Registros_backup_r9`. Todo lo que está
 desde N en adelante corre un lugar. En `Datos Carga DC` la columna **N (Método)** queda oculta
@@ -108,9 +123,9 @@ desde N en adelante corre un lugar. En `Datos Carga DC` la columna **N (Método)
 
 - **Una fila por ternero.** Parto simple = 1 fila. Mellizos (sexo `2` u `8`) = 2 filas,
   mismo `ID Parto`.
-- **Lo de la madre (J–N) es del parto**; lo del ternero (O–R) es de cada cría.
+- **Lo de la madre (J–M) es del parto**; lo del ternero (N–R) es de cada cría.
 - **Aborto en Preparto**: bloque propio «Ternero(s) muertos». Cantidad de crías (1 o 2) y, por cría, **raza obligatoria** y sexo opcional (Macho / Hembra; sin elegir queda `Desconocido`). Una fila por cría, con `Estado Cria = Muerto`; G, I y J–R van en `---`, salvo la raza en H.
-- **Otros gemelos (8) con las dos crias muertas** es válido: cada cría lleva su sexo (M+M o M+H), va en `Muerto`, y el calostro de la madre (J–N) **se conserva** en las dos filas. Si solo una cría muere, la muerta sigue con G–R en `---`.
+- **Otros gemelos (8) con las dos crias muertas** es válido: cada cría lleva su sexo (M+M o M+H), va en `Muerto`, y el calostro de la madre (J–M) **se conserva** en las dos filas (N va en `---`: ninguna cría tomó). Si solo una cría muere, la muerta sigue con G–R en `---`.
 - **Cría muerta** (sexo `4` o `7`, o marcada muerta en un parto doble): **G a R** van
   en `---`, pero V y W siguen registrando **qué era y que nació muerta**. 
 - **Aborto en Preparto** (tipo de parto): una fila por cría muerta. El sexo es opcional y solo puede ser

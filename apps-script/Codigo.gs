@@ -16,7 +16,7 @@
  * publica: cada implementacion queda clavada a una foto del codigo, y sin este
  * marcador la unica forma de notar que el deploy no tomo es que los datos
  * salgan mal. Subirla en cada cambio de Codigo.gs. */
-var VERSION = 'r10-dc-calostro-2026-10-13';
+var VERSION = 'r11-calostro-ternero-2026-11-30';
 // Un operario corrige solo lo cargado HOY; despues, solo un admin.
 var FUERA_DE_VENTANA = 'solo se corrigen partos cargados hoy: pedile a un admin';
 
@@ -57,9 +57,9 @@ var SEXO_POR_CODIGO = { '1': 'Hembra', '2': 'Hembra', '4': 'Hembra', '6': 'Macho
  * partosDelDia_ y slices en las pruebas, y reordenar obligaba a tocar los
  * cuatro a la vez sin que nada avisara si se olvidaba uno.
  *
- * Bloques: A-I el parto y la cria, J-N el calostro DE LA MADRE (es del parto y
- * se repite igual en las dos filas de un mellizo; N es copia de K para la
- * planilla), O-R el calostro QUE TOMO EL TERNERO (es de cada cria), S-V destino
+ * Bloques: A-I el parto y la cria, J-M el calostro DE LA MADRE (es del parto y
+ * se repite igual en las dos filas de un mellizo), N-R el calostro QUE TOMO EL
+ * TERNERO (es de cada cria; N la calcula el backend, r11), S-V destino
  * y notas, W-X la cria, Y-AE tecnicas. */
 var COL = {
   operario: 0,          // A
@@ -75,7 +75,7 @@ var COL = {
   mejorado: 10,            // K   |  calostro de la madre: del PARTO
   calidad_mejorado: 11,    // L   |
   lts_madre: 12,           // M  /
-  calostro_mejorado: 13,  // N  copia de Mejorado (K), solo en la planilla: la tablet no la carga
+  calostro_mejorado: 13,  // N  si lo que TOMO el ternero estaba mejorado (r11): lo calcula el backend, ver mejoradoTernero_
   origen_calostro: 14,  // O  \
   id_vaca_origen: 15,   // P   |  calostro que tomo el ternero: de la CRIA
   calidad_ternero: 16,  // Q   |
@@ -175,7 +175,7 @@ var DC = {
   raza: 11,
   lts_madre: 12,
   metodo: 13,
-  calostro_mejorado: 14, // copia de Calostro Mejorado de Registros (r10)
+  calostro_mejorado: 14, // si lo que tomo el ternero estaba mejorado (r11), ver mejoradoTernero_
   operario: 15,
   rodeo: 16,            // lo escribe Nahuel aca
   cargado: 17,          // checkbox, lo tilda Nahuel aca
@@ -188,7 +188,7 @@ var DC_ENCABEZADOS = [
   'Calidad Calostro Madre', 'Calidad Calostro Madre (final)',
   'Sexo, Vivo, Mellizos', 'ID Ternero', 'Caravana SENASA', 'Lts Calostro para Ternero',
   'Calidad Calostro que tomo el ternero', 'Raza', 'Lts Calostro Madre Produjo',
-  'Metodo', 'Calostro Mejorado', 'Operario', 'Asignacion Rodeo', 'Cargado a DC', 'clave'
+  'Metodo', 'Calostro Mejorado (ternero)', 'Operario', 'Asignacion Rodeo', 'Cargado a DC', 'clave'
 ];
 var DC_INICIAL = { 'Hembra': 'H', 'Macho': 'M' };
 
@@ -495,14 +495,17 @@ function construirFilas_(ss, p) {
         bloque[enBloque('mejorado')] = str_(madre.mejorado);
         bloque[enBloque('calidad_mejorado')] = str_(madre.calidad_mejorado || VACIO);
         bloque[enBloque('lts_madre')] = num_(ltsMadre);
-        bloque[enBloque('calostro_mejorado')] = str_(madre.mejorado);
+        // N (Calostro Mejorado) es lo que TOMO la cria: una muerta no tomo nada y queda en '---'.
       }
     } else {
       bloque = [
         str_(t.id_ternero), str_(t.raza), num_(t.peso),
         str_(madre.calidad_sin_mejorar), str_(madre.mejorado),
         str_(madre.calidad_mejorado || VACIO), num_(ltsMadre),
-        str_(madre.mejorado),   // copia de K: la planilla lo muestra junto al calostro del ternero
+        // N: si lo que tomo el ternero estaba mejorado. Provisorio: con la propia
+        // madre es su K; con otra vaca queda vacio y lo completa reconstruirDC_,
+        // que corre enseguida y mira el parto de la donante (mejoradoTernero_).
+        origenCalostro_(p, cal) === ORIGEN_PROPIA ? str_(madre.mejorado) : '',
         str_(origenCalostro_(p, cal)), str_(idOrigen_(p, cal)),
         str_(calidadTernero_(madre, cal)), num_(cal.lts_ternero)
       ];
@@ -784,13 +787,9 @@ function editarParto_(p, auth) {
     }
     if (!cambios.length) return json_({ ok: true, uuid: p.uuid, cambios: 0 });
 
-    // La copia de Mejorado (N) va siempre con la K: es el mismo dato, la planilla
-    // lo muestra en dos lugares.
-    cambios.filter(function (c) { return c.campo === 'mejorado'; }).forEach(function (c) {
-      cambios.push({ fila: c.fila, col: COL.calostro_mejorado, campo: 'calostro_mejorado',
-                     de: filas.filter(function (f) { return f.fila === c.fila; })[0].datos[COL.calostro_mejorado],
-                     a: c.a });
-    });
+    // Calostro Mejorado (N) no se toca aca: lo recalcula reconstruirDC_ al final.
+    // Corregir el Mejorado (K) de una vaca, o el origen de lo que tomo un ternero,
+    // puede cambiar la N de terneros de OTROS partos (los que tomaron de ella).
 
     // Fecha o vaca nuevas: el ID Parto (Y) se recalcula en todas las filas del uuid.
     var cambiaId = cambios.some(function (c) { return c.campo === 'fecha_parto' || c.campo === 'id_vaca'; });
@@ -1452,6 +1451,16 @@ function reconstruirDC_(ss) {
   var replicar = [];
   var tz = ss.getSpreadsheetTimeZone();
 
+  // Calostro Mejorado (N) de cada cria: lo que TOMO el ternero, que casi siempre
+  // es de otra vaca. Se recalcula entero en cada reconstruccion: asi una donante
+  // cargada despues que el ternero, o un Mejorado corregido, llega a todos los
+  // terneros que tomaron de ella. Las anuladas conservan lo que tenian.
+  var indiceCalostro = indiceCalostro_(datos, tz);
+  var nuevaN = datos.map(function (f) {
+    return String(f[COL.anulada]) === 'Si' ? f[COL.calostro_mejorado]
+                                            : mejoradoTernero_(f, indiceCalostro, tz);
+  });
+
   datos.forEach(function (f, i) {
     if (String(f[COL.anulada]) === 'Si') return;
 
@@ -1499,7 +1508,7 @@ function reconstruirDC_(ss) {
       razaDC,
       limpioMadre(f[COL.lts_madre]),
       DC_METODO,
-      limpioMadre(f[COL.calostro_mejorado]),
+      limpio(nuevaN[i]),   // lo que tomo el ternero: una cria muerta no tomo nada
       f[COL.operario],
       rodeo,
       cargado,
@@ -1521,7 +1530,67 @@ function reconstruirDC_(ss) {
     hoja.getRange(r.fila, COL.cargado_dc + 1).setValue(r.cargado);
   });
 
+  // N se escribe de una sola vez y solo si algo cambio. Las filas son las que se
+  // leyeron en esta misma ejecucion (igual que replicar): nadie inserta renglones
+  // en el medio mientras tanto.
+  var cambiaN = nuevaN.some(function (v, i) { return str_(v) !== str_(datos[i][COL.calostro_mejorado]); });
+  if (cambiaN) {
+    hoja.getRange(2, COL.calostro_mejorado + 1, nuevaN.length, 1)
+        .setValues(nuevaN.map(function (v) { return [v]; }));
+  }
+
   return salida.length;
+}
+
+/* Un ternero puede tomar calostro de una vaca que pario al dia siguiente: nace a
+   las 23:30 y toma a la 1 de la mañana de una que pario a las 0:30. */
+var CALOSTRO_TOLERANCIA_DIAS = 1;
+
+/** El dia (entero) de una fecha de la planilla, en la zona de la planilla. */
+function diaN_(v, tz) {
+  if (!(v instanceof Date)) return null;
+  var s = Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+  return Math.round(Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 86400000);
+}
+
+/**
+ * Por vaca, sus partos con calostro medido: [{ dia, mejorado }]. Es el mismo
+ * criterio que consultaCalostro_: una fila de cria muerta va en '---' y no dice
+ * nada del calostro de la madre.
+ */
+function indiceCalostro_(datos, tz) {
+  var idx = {};
+  datos.forEach(function (f) {
+    if (String(f[COL.anulada]) === 'Si') return;
+    var natural = str_(f[COL.calidad_sin_mejorar]);
+    var dia = diaN_(f[COL.fecha], tz);
+    if (!natural || natural === VACIO || dia === null) return;
+    var vaca = str_(f[COL.id_vaca]).trim();
+    (idx[vaca] = idx[vaca] || []).push({ dia: dia, mejorado: str_(f[COL.mejorado]) });
+  });
+  return idx;
+}
+
+/**
+ * Calostro Mejorado (N): si lo que TOMO este ternero estaba mejorado.
+ *   - cria muerta (o aborto): '---', no tomo nada
+ *   - Propia madre: el Mejorado (K) de su propio parto
+ *   - Otra vaca: el Mejorado del ultimo parto de la donante con calostro medido
+ *     hasta un dia despues del nacimiento del ternero
+ *   - donante que no esta en la planilla (pario antes de la app, freezer): vacio
+ */
+function mejoradoTernero_(f, idx, tz) {
+  if (String(f[COL.estado_cria]) === 'Muerto' || str_(f[COL.id_ternero]) === VACIO) return VACIO;
+  if (str_(f[COL.origen_calostro]) !== ORIGEN_OTRA) return str_(f[COL.mejorado]);
+
+  var dia = diaN_(f[COL.fecha], tz);
+  var partos = idx[str_(f[COL.id_vaca_origen]).trim()] || [];
+  var mejor = null;
+  partos.forEach(function (x) {
+    if (dia !== null && x.dia > dia + CALOSTRO_TOLERANCIA_DIAS) return;
+    if (!mejor || x.dia >= mejor.dia) mejor = x;
+  });
+  return mejor ? mejor.mejorado : '';
 }
 
 /* Una fila de la vista se cree solo si tiene la forma del layout de ESTE codigo:
@@ -1546,7 +1615,7 @@ function calostroFinal_(f) {
 function insertarCalostroEnDC() {
   var dc = SpreadsheetApp.openById(SS_ID).getSheetByName(HOJA_DC);
   if (!dc) throw new Error('no existe la pestaña ' + HOJA_DC);
-  if (String(dc.getRange(1, DC.calostro_mejorado + 1).getValue()) === 'Calostro Mejorado') {
+  if (/^Calostro Mejorado/.test(String(dc.getRange(1, DC.calostro_mejorado + 1).getValue()))) {
     Logger.log('Ya estaba: la columna O de ' + HOJA_DC + ' es Calostro Mejorado. No se toca nada.');
     return;
   }
@@ -1560,9 +1629,19 @@ function actualizarDC_(ss) {
   try { reconstruirDC_(ss); } catch (err) { /* la vista se recupera con el reloj */ }
 }
 
-/** El trigger de tiempo. Existe por si alguna reconstruccion fallo. */
+/** El trigger de tiempo. Existe por si alguna reconstruccion fallo.
+ *  Toma el mismo lock que las altas y correcciones: la reconstruccion reescribe
+ *  la columna N de Registros por posicion (r11), y un cambio de sexo en el medio
+ *  inserta renglones. Si el lock esta ocupado, la rehace la escritura que lo tiene. */
 function reconstruirDCporReloj() {
-  reconstruirDC_(SpreadsheetApp.openById(SS_ID));
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_MS)) { Logger.log('Ocupado: la reconstruye la escritura en curso.'); return; }
+  try {
+    var n = reconstruirDC_(SpreadsheetApp.openById(SS_ID));
+    Logger.log(HOJA_DC + ' reconstruida: ' + n + ' filas.');
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /**
