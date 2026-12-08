@@ -409,7 +409,7 @@ tablet no cambia. Regla y tabla en `docs/mapeo-columnas.md`.
 - `reconstruirDCporReloj()` desde el editor: **286 N cambiaron** (No→Si 174, Si→No 63, vacías 39,
   `---` 10), idénticas a la simulación local; 0 rodeos, 0 tildes ni otras columnas tocadas; DC O = N
   en todas las filas (889 filas).
-- `scripts/verificar.sh` el 08/12: todas las pruebas en verde contra r11. Filas de prueba borradas
-  con `borrarPruebas()`.
+- `scripts/verificar.sh` el 08/12: todas las pruebas en verde contra r11 (corrida `1796734384`). Filas de prueba
+  a borrar con `borrarPruebas()` desde el editor.
 - Hueco conocido: de los 39 vacíos, 15 son terneros cuya donante tuvo la cría muerta (códigos 4/7);
   en ese parto la app no guarda el calostro de la madre. Mejora posible, no implementada.
