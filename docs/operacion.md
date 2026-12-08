@@ -394,3 +394,22 @@ pasaban a TRUE/FALSE y se destildaban 384 «Cargado a DC»**.
 - Lección: **un cambio de layout de la vista se publica en la misma pasada que la columna**. Si
   queda a medias, no publicar sin el chequeo de forma: `python3 scripts/ensayo_dc.py [--git REV]`
   (ensayo sobre una copia de la planilla en el sandbox de `test_local.js`) muestra el daño antes de hacerlo.
+
+## Registro del deploy r11-calostro-ternero (07–08/12/2026)
+
+La N de `Registros` y la O de `Datos Carga DC` («Calostro Mejorado (ternero)») dejaron de copiar el
+«Mejorado» de la madre (K) y dicen si **lo que tomó el ternero** estaba mejorado. Solo backend: la
+tablet no cambia. Regla y tabla en `docs/mapeo-columnas.md`.
+
+- Se recalcula entera en cada `reconstruirDC_` (después de cada alta, edición o cambio de sexo, y en
+  `reconstruirDCporReloj`, que ahora toma el lock). Si la donante se carga tarde o un admin corrige su
+  «Mejorado», los terneros que tomaron de ella se actualizan solos. **No se edita a mano.**
+- Ensayo previo con `python3 scripts/ensayo_dc.py`: 0 rodeos y 0 tildes cambiados.
+- Apps Script: versión nueva de la misma implementación; ping → `r11-calostro-ternero-2026-11-30`.
+- `reconstruirDCporReloj()` desde el editor: **286 N cambiaron** (No→Si 174, Si→No 63, vacías 39,
+  `---` 10), idénticas a la simulación local; 0 rodeos, 0 tildes ni otras columnas tocadas; DC O = N
+  en todas las filas (889 filas).
+- `scripts/verificar.sh` el 08/12: todas las pruebas en verde contra r11. Filas de prueba borradas
+  con `borrarPruebas()`.
+- Hueco conocido: de los 39 vacíos, 15 son terneros cuya donante tuvo la cría muerta (códigos 4/7);
+  en ese parto la app no guarda el calostro de la madre. Mejora posible, no implementada.
