@@ -410,6 +410,6 @@ tablet no cambia. Regla y tabla en `docs/mapeo-columnas.md`.
   `---` 10), idénticas a la simulación local; 0 rodeos, 0 tildes ni otras columnas tocadas; DC O = N
   en todas las filas (889 filas).
 - `scripts/verificar.sh` el 08/12: todas las pruebas en verde contra r11 (corrida `1796734384`). Filas de prueba
-  a borrar con `borrarPruebas()` desde el editor.
+  borradas con `borrarPruebas()` (verificado el 10/12: 0 filas `PRUEBA`, DC con O = N en sus 900 filas).
 - Hueco conocido: de los 39 vacíos, 15 son terneros cuya donante tuvo la cría muerta (códigos 4/7);
   en ese parto la app no guarda el calostro de la madre. Mejora posible, no implementada.
